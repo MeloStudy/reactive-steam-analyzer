@@ -6,6 +6,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
+import java.util.Date;
+import java.util.List;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class ReputationCalculatorTest {
@@ -27,7 +30,7 @@ class ReputationCalculatorTest {
     })
     void shouldCalculateCorrectReputation(long positives, long negatives, long expectedReputation) {
         // Arrange
-        Game game = new Game(0, positives, negatives);
+        Game game = new Game(0L, "Game", new Date(), List.of(), positives, negatives, 0.0);
 
         // Act
         Long result = calculator.apply(game);
@@ -39,7 +42,9 @@ class ReputationCalculatorTest {
     @Test
     void shouldHandleHighVolumeOfReviews() {
         // Arrange
-        Game game = new Game(0, 9100200L, 5100200L);
+        long positives = 9100200L;
+        long negatives = 5100200L;
+        Game game = new Game(0L, "Game", new Date(), List.of(), positives, negatives, 0.0);
 
         // Act
         Long result = calculator.apply(game);
