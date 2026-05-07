@@ -29,6 +29,7 @@ public class DatasetValidatorRunner implements CommandLineRunner {
     }
 
     private void validateFileExists(Resource resource, String type) {
+        log.info("Validating {} dataset exists in: {}", type, resource.getDescription());
         if (!resource.exists()) {
             DatasetNotFound error = new DatasetNotFound(type + " Dataset not found in path: " + resource.getDescription());
             log.error(error.getMessage());
@@ -39,7 +40,7 @@ public class DatasetValidatorRunner implements CommandLineRunner {
         log.info("{} Dataset exists!", type);
     }
 
-    public void alternative(Resource resource) {
+    private void alternative(Resource resource) {
         Mono.fromCallable(resource::exists)
                 .filter(exists -> exists)
                 .switchIfEmpty(Mono.error(new DatasetNotFound("Not found: " + dataResource)))
