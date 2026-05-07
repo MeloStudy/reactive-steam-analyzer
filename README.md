@@ -33,6 +33,9 @@ The positive scale will be based on the percentage of positive ratings over all 
 ```latex
 percentage = (positive ratings / all ratings) * 100
 
+if the total of ratings = 0 => positive scale = 0
+
+else
 for percentage < 50 => positive scale = 1
 for percentage < 70 => positive scale = 2
 for percentage < 90 => positive scale = 3
