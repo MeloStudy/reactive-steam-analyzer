@@ -1,5 +1,6 @@
-package com.melodev.reactivesteamanalyzer.domain;
+package com.melodev.reactivesteamanalyzer.domain.dto;
 
+import com.melodev.reactivesteamanalyzer.domain.Game;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.Setter;

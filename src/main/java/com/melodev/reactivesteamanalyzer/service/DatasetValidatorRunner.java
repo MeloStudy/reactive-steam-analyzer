@@ -1,6 +1,6 @@
 package com.melodev.reactivesteamanalyzer.service;
 
-import com.melodev.reactivesteamanalyzer.domain.DatasetNotFound;
+import com.melodev.reactivesteamanalyzer.domain.exception.DatasetNotFound;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
