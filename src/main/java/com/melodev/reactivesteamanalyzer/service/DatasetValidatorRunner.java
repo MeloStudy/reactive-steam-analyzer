@@ -11,7 +11,7 @@ import reactor.core.publisher.Mono;
 
 @Component
 @Order(1)
-@Slf4j
+@Slf4j(topic = "Dataset Validator")
 public class DatasetValidatorRunner implements CommandLineRunner {
 
     @Value("${dataset.filePath}")
@@ -22,6 +22,7 @@ public class DatasetValidatorRunner implements CommandLineRunner {
 
     @Override
     public void run(String... args) {
+        log.info("============Dataset Validator Start============");
         validateFileExists(dataResource, "Principal");
         validateFileExists(supportResource, "Support");
 
