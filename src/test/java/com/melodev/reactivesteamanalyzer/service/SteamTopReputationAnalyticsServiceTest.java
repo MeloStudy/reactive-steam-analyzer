@@ -16,6 +16,8 @@ class SteamTopReputationAnalyticsServiceTest {
 
     @Test
     void shouldUseTestProfileAndReturnOk() {
+        // fix re-execution behavior caused by context loading with SpringBootTest
+        // Evaluate unit test approach, conditional on property runners or empty tests
         assertDoesNotThrow(() -> runner.run());
     }
 }
