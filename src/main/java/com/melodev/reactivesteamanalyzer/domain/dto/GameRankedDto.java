@@ -8,10 +8,17 @@ import lombok.ToString;
 
 @AllArgsConstructor
 @Getter
-@Setter
 @ToString
 public class GameRankedDto {
     private Long id;
     private Game game;
     private Long reputation;
+    @Setter
+    private String website;
+
+    public GameRankedDto(Long id, Game game, Long reputation) {
+        this.id = id;
+        this.game = game;
+        this.reputation = reputation;
+    }
 }

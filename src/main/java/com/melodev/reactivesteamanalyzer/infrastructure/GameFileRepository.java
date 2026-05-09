@@ -17,16 +17,26 @@ import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
 import reactor.util.function.Tuple2;
 
+import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
+
 @Repository
 @Slf4j(topic = "Repository")
 public class GameFileRepository implements GameRepository {
 
     private final Resource gamesResource;
+    private final Resource supportResource;
     private final CsvMapper mapper;
     private final CsvSchema schema;
+    private final Logger mappingLogger = LoggerFactory.getLogger("ToGameDomain");
+    private final Logger supportInfoLogger = LoggerFactory.getLogger("FindSupportInfo");
 
-    public GameFileRepository(@Value("${dataset.filePath}") Resource gamesResource) {
+    public GameFileRepository(
+            @Value("${dataset.filePath}") Resource gamesResource,
+            @Value("${dataset.support.filePath}") Resource supportResource) {
         this.gamesResource = gamesResource;
+        this.supportResource = supportResource;
         this.mapper = new CsvMapper();
         this.mapper.disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
         this.schema = CsvSchema.emptySchema().withHeader().withColumnSeparator(',');
@@ -49,8 +59,8 @@ public class GameFileRepository implements GameRepository {
                         }
                 )
                 .subscribeOn(Schedulers.boundedElastic()) // to avoid blocking main thread, exclusive executor service
-                .doOnSubscribe((s) -> log.info("New Subscription for findAll started"))
-                .doOnRequest(fetch -> log.info("Requesting {} lines from mapping iterator", fetch))
+                .doOnSubscribe(s -> log.info("New Subscription for findAll started"))
+                .doOnRequest(fetch -> log.debug("Requesting {} lines from mapping iterator", fetch))
                 .index()
                 .doOnNext(gameCsvIndexed -> {
                     long index = gameCsvIndexed.getT1();
@@ -67,22 +77,46 @@ public class GameFileRepository implements GameRepository {
     }
 
     private Flux<Game> toDomain(Flux<GameCsv> daoList) {
-        Logger mappingLogger = LoggerFactory.getLogger("Repository_toDomain");
         return daoList
                 .publishOn(Schedulers.parallel()) // to use all the available threads to process
-                .doOnSubscribe((s) -> mappingLogger.info("Subscription for toDomain started"))
-                .doOnRequest(fetch -> mappingLogger.info("Requesting {} for mapping to domain", fetch))
-                // prefetch per default 256 elements
+                .doOnSubscribe(s -> mappingLogger.info("Subscription for toDomain started"))
+                .doOnRequest(fetch -> mappingLogger.debug("Requesting {} for mapping to domain", fetch))
+                // prefetch per default 256 elements, concurrent 32 per default
                 .flatMap(line ->
                         Mono.fromCallable(line::toDomain)
-                                .log("Parsing")
-                                .doOnNext(domain -> mappingLogger.debug("Parsed: {}", domain.appId()))
                                 .onErrorResume(e -> {
-                                    mappingLogger.debug("Error parsing CSV Line for ID {}: {}", line.id(), e.getMessage());
+                                    mappingLogger.warn("Error parsing CSV Line for ID {}: {}", line.id(),
+                                            e.getMessage());
                                     return Mono.empty();
                                 })
                 )
-                .doOnComplete(() -> mappingLogger.info("All gameCsv was mapped successfully"));
+                .doOnComplete(() -> mappingLogger.info("Mapping to Domain process finished successfully"));
+    }
+
+    @Override
+    public Flux<SupportInfoCsv> findSupportInfoBySteamAppIdList(List<Long> ids) {
+        Set<String> strIds = ids.stream().map(String::valueOf).collect(Collectors.toSet());
+        // Alternative: wrap in Flux.defer, remove from Set already founded ones, on error Return default List with remainings
+
+        return Flux.using(
+                        () -> mapper.readerFor(SupportInfoCsv.class).with(schema).<SupportInfoCsv>readValues(supportResource.getInputStream()),
+                        iterator -> Flux.fromIterable(() -> iterator),
+                        iterator -> {
+                            try {
+                                iterator.close();
+                            } catch (Exception ignored) {
+                                // ignore error
+                            }
+                        }
+                )
+                .subscribeOn(Schedulers.boundedElastic())
+                .filter(info -> strIds.contains(info.id()))
+                .take(ids.size()) // Stop reading after finding all requested IDs, take n and cancel upstream
+                .doOnNext(info -> supportInfoLogger.info("Found support info for ID {}", info.id()))
+                .doOnSubscribe(s -> supportInfoLogger.info("Starting support info scan for {} IDs", ids.size()))
+                .doOnComplete(() -> supportInfoLogger.info("Support info scan completed"))
+                .doOnError(e -> supportInfoLogger.error("Error reading support info: {}", e.getMessage(), e))
+                .onErrorResume(e -> Flux.fromIterable(SupportInfoCsv.defaultErrorList(strIds)));
     }
 }
 
