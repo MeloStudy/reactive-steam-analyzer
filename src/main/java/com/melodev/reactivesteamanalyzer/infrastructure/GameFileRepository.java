@@ -112,8 +112,8 @@ public class GameFileRepository implements GameRepository {
                 .subscribeOn(Schedulers.boundedElastic())
                 .filter(info -> strIds.contains(info.id()))
                 .take(ids.size()) // Stop reading after finding all requested IDs, take n and cancel upstream
-                .doOnNext(info -> log.info(SUPPORT, "Found support info for ID {}", info.id()))
-                .doOnSubscribe(s -> log.info(SUPPORT, "Starting support info scan for {} IDs", ids.size()))
+                .doOnSubscribe(s -> log.info(SUPPORT, "Starting support info scan for {} IDs", ids))
+                .doOnNext(info -> log.debug(SUPPORT, "Found support info for ID {}", info.id()))
                 .doOnComplete(() -> log.info(SUPPORT, "Support info scan completed"))
                 .doOnError(e -> log.error(SUPPORT, "Error reading support info: {}", e.getMessage(), e))
                 .onErrorResume(e -> Flux.fromIterable(SupportInfoCsv.defaultErrorList(strIds)));
