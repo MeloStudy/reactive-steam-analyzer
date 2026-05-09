@@ -2,7 +2,10 @@ package com.melodev.reactivesteamanalyzer.service;
 
 import com.melodev.reactivesteamanalyzer.domain.GameRepository;
 import com.melodev.reactivesteamanalyzer.domain.dto.GameRankedDto;
+import com.melodev.reactivesteamanalyzer.infrastructure.SupportInfoCsv;
 import lombok.extern.slf4j.Slf4j;
+import org.slf4j.Marker;
+import org.slf4j.MarkerFactory;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Service;
@@ -14,11 +17,12 @@ import java.util.PriorityQueue;
 
 @Service
 @Order(2)
-@Slf4j(topic = "Pipeline")
+@Slf4j
 public class SteamTopReputationAnalyticsService implements CommandLineRunner {
 
     private final ReputationCalculator reputationCalculator;
     private final GameRepository gameRepository;
+    private static final Marker PIPE = MarkerFactory.getMarker("Pipeline");
 
     public SteamTopReputationAnalyticsService(
             ReputationCalculator reputationCalculator,
@@ -29,37 +33,65 @@ public class SteamTopReputationAnalyticsService implements CommandLineRunner {
 
     @Override
     public void run(String... args) throws Exception {
-        log.info("============Pipeline Start============");
+        log.info(PIPE, "============Pipeline Start============");
+        // read from file, calculate reputation and map to DTO
         var pipeline = gameRepository.findAll()
-                .log("Pipeline_Dto_mapping")
-                .map(game -> new GameRankedDto(
-                        game.appId(), game, reputationCalculator.apply(game)));
+                .map(game ->
+                        new GameRankedDto(game.appId(), game, reputationCalculator.apply(game))
+                );
 
+        // get top 5 by reputation
         pipeline = getTopKByReputation(pipeline, 5)
-                .doOnNext(g -> log.info("Top Game: {}", g))
-                .onErrorResume(throwable -> {
-                    log.error("Top Reputation Analysis Error: {}", throwable.getMessage(), throwable);
-                    return Mono.empty();
-                });
+                .doOnSubscribe(s -> log.info(PIPE, "Searching for the top 5 games in the dataset..."))
+                .doOnNext(g -> log.info(PIPE, "Top Game Found: {} | Reputation: {}",
+                        g.getGame().name(), g.getReputation()));
 
-        pipeline.blockLast(); // to block until the subscription is complete
-        log.info("============Pipeline End============");
+        // add Website
+        pipeline = aggregateWebsite(pipeline);
+
+        pipeline
+                .doOnTerminate(() -> log.info(PIPE, "✅ Pipelined completed successfully."))
+                .onErrorResume(e -> {
+                    log.error(PIPE, "❌ Pipeline failed: {}", e.getMessage());
+                    return Mono.empty();
+                })
+                .blockLast(); // subscribe and block until the subscription is complete
     }
 
-    private Flux<GameRankedDto> getTopKByReputation(Flux<GameRankedDto> gameRankedDtoFlux, int k) {
+    private Flux<GameRankedDto> getTopKByReputation(Flux<GameRankedDto> rankedGames, int k) {
         // Alternative
         // memory intensive for large datasets
-        // .sort((g1, g2) -> g2.getReputation().compareTo(g1.getReputation())).take(n)
+        // .sort((g1, g2) -> g2.getReputation().compareTo(g1.getReputation())).take(k)
 
         Comparator<GameRankedDto> byReputation = Comparator.comparing(GameRankedDto::getReputation);
-        return gameRankedDtoFlux.log("topK")
+        return rankedGames
                 .reduce(new PriorityQueue<>(k + 1, byReputation), (pq, game) -> {
                     pq.add(game);
                     if (pq.size() > k) pq.poll(); // keep heap with size 5
                     return pq;
                 })
+                // Flux from Iterable - Sync
                 .flatMapIterable(pq -> pq.stream()
                         .sorted(byReputation.reversed()) // order desc
                         .toList());
+    }
+
+    private Flux<GameRankedDto> aggregateWebsite(Flux<GameRankedDto> topGames) {
+        return topGames.collectList()
+                // from Mono to Flux
+                .flatMapMany(games -> {
+                    var ids = games.stream().map(GameRankedDto::getId).toList();
+                    log.info(PIPE, "Aggregating website info for {} top games", games.size());
+
+                    return gameRepository.findSupportInfoBySteamAppIdList(ids)
+                            .collectMap(SupportInfoCsv::id, SupportInfoCsv::website)
+                            .flatMapMany(webMap -> Flux.fromIterable(games)
+                                    .doOnNext(w -> {
+                                        String website = webMap.getOrDefault(w.getId().toString(), "Not found in dataset");
+                                        w.setWebsite(website);
+                                        log.info(PIPE, "Aggregated: {} -> {}", w.getGame().name(), website);
+                                    })
+                            );
+                });
     }
 }
