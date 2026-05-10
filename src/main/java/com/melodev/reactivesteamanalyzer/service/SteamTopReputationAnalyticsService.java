@@ -94,10 +94,11 @@ public class SteamTopReputationAnalyticsService implements CommandLineRunner {
                     return gameRepository.findSupportInfoBySteamAppIdList(ids)
                             .collectMap(SupportInfoCsv::id, SupportInfoCsv::website)
                             .flatMapMany(webMap -> Flux.fromIterable(games)
-                                    .doOnNext(w -> {
+                                    .map(w -> {
                                         String website = webMap.getOrDefault(w.getId().toString(), "Not found in dataset");
-                                        w.setWebsite(website);
-                                        log.info(PIPE, "Aggregated: {} -> {}", w.getGame().name(), website);
+                                        GameRankedDto updatedDto = w.withWebsite(website);
+                                        log.info(PIPE, "Aggregated: {} -> {}", updatedDto.getGame().name(), website);
+                                        return updatedDto;
                                     })
                             );
                 });
