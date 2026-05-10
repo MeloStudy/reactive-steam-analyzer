@@ -14,6 +14,7 @@ import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 import java.util.Comparator;
+import java.util.List;
 import java.util.PriorityQueue;
 
 @Service
@@ -37,7 +38,7 @@ public class SteamTopReputationAnalyticsService implements CommandLineRunner {
         long startTime = System.currentTimeMillis();
         log.info(PIPE, "============Pipeline Start============");
         // read from file, calculate reputation and map to DTO
-        var pipeline = gameRepository.findAll()
+        Flux<GameRankedDto> pipeline = gameRepository.findAll()
                 .switchIfEmpty(Mono.error(new DatasetEmpty("No games were found")))
                 .map(game ->
                         new GameRankedDto(game.appId(), game, reputationCalculator.apply(game))
@@ -52,7 +53,8 @@ public class SteamTopReputationAnalyticsService implements CommandLineRunner {
         // add Website
         pipeline = aggregateWebsite(pipeline);
 
-        pipeline
+        //
+        printResults(pipeline)
                 .onErrorResume(e -> {
                     log.error(PIPE, "❌ Pipeline failed: {}", e.getMessage());
                     return Mono.empty();
@@ -61,7 +63,7 @@ public class SteamTopReputationAnalyticsService implements CommandLineRunner {
                     long endTime = System.currentTimeMillis();
                     log.info(PIPE, "Pipeline finalized: {} ms", (endTime - startTime));
                 })
-                .blockLast(); // subscribe and block until the subscription is complete
+                .block(); // subscribe and block until the subscription is complete
     }
 
     private Flux<GameRankedDto> getTopKByReputation(Flux<GameRankedDto> rankedGames, int k) {
@@ -100,4 +102,23 @@ public class SteamTopReputationAnalyticsService implements CommandLineRunner {
                             );
                 });
     }
+
+    private Mono<List<GameRankedDto>> printResults(Flux<GameRankedDto> pipeline) {
+        return pipeline
+                .collectList()
+                .doOnNext(winners -> {
+                    log.info(PIPE, "============Summary============");
+                    for (int i = 0; i < winners.size(); i++) {
+                        GameRankedDto game = winners.get(i);
+                        String name = game.getGame().name();
+                        long reputation = game.getReputation();
+                        String website = game.getWebsite();
+                        log.info(
+                                PIPE, "Rank #{} | {} (Reputation: {}) | Website: {}",
+                                (i + 1), name, reputation, website
+                        );
+                    }
+                });
+    }
+
 }
