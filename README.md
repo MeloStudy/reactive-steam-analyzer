@@ -27,6 +27,12 @@ for percentage <= 100 => positive scale = 5
 mvn spring-boot:run
 ```
 
+## Main Classes
+- **[`GameFileRepository`](src/main/java/com/melodev/reactivesteamanalyzer/infrastructure/GameFileRepository.java)**: Handles the reactive reading of CSV datasets
+- **[`SteamTopReputationAnalyticsService`](src/main/java/com/melodev/reactivesteamanalyzer/service/SteamTopReputationAnalyticsService.java)**: The core pipeline(`CommandLineRunner`)
+- **[`ReputationCalculator`](src/main/java/com/melodev/reactivesteamanalyzer/service/ReputationCalculator.java)**: The business logic to calculate the reputation
+- **[`DatasetValidatorRunner`](src/main/java/com/melodev/reactivesteamanalyzer/service/DatasetValidatorRunner.java)**: Validates the existence of the required CSV datasets
+
 ## Dataset Setup
 Already set up in [📁 resources/datasets](src/main/resources/datasets/). In case you want to start from scratch:
 ### Download
