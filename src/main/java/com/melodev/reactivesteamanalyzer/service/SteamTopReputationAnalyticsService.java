@@ -2,6 +2,7 @@ package com.melodev.reactivesteamanalyzer.service;
 
 import com.melodev.reactivesteamanalyzer.domain.GameRepository;
 import com.melodev.reactivesteamanalyzer.domain.dto.GameRankedDto;
+import com.melodev.reactivesteamanalyzer.domain.exception.DatasetEmpty;
 import com.melodev.reactivesteamanalyzer.infrastructure.SupportInfoCsv;
 import lombok.extern.slf4j.Slf4j;
 import org.slf4j.Marker;
@@ -37,7 +38,7 @@ public class SteamTopReputationAnalyticsService implements CommandLineRunner {
         log.info(PIPE, "============Pipeline Start============");
         // read from file, calculate reputation and map to DTO
         var pipeline = gameRepository.findAll()
-                .switchIfEmpty(Mono.fromRunnable(() -> log.warn(PIPE, "No games were found in the dataset!")))
+                .switchIfEmpty(Mono.error(new DatasetEmpty("No games were found")))
                 .map(game ->
                         new GameRankedDto(game.appId(), game, reputationCalculator.apply(game))
                 );
@@ -52,13 +53,13 @@ public class SteamTopReputationAnalyticsService implements CommandLineRunner {
         pipeline = aggregateWebsite(pipeline);
 
         pipeline
-                .doOnTerminate(() -> {
-                    long endTime = System.currentTimeMillis();
-                    log.info(PIPE, "✅ Pipeline completed successfully: {} ms", (endTime - startTime));
-                })
                 .onErrorResume(e -> {
                     log.error(PIPE, "❌ Pipeline failed: {}", e.getMessage());
                     return Mono.empty();
+                })
+                .doOnTerminate(() -> {
+                    long endTime = System.currentTimeMillis();
+                    log.info(PIPE, "Pipeline finalized: {} ms", (endTime - startTime));
                 })
                 .blockLast(); // subscribe and block until the subscription is complete
     }
