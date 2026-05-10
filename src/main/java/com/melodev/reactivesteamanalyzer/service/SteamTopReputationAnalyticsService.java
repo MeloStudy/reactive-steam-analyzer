@@ -33,9 +33,11 @@ public class SteamTopReputationAnalyticsService implements CommandLineRunner {
 
     @Override
     public void run(String... args) throws Exception {
+        long startTime = System.currentTimeMillis();
         log.info(PIPE, "============Pipeline Start============");
         // read from file, calculate reputation and map to DTO
         var pipeline = gameRepository.findAll()
+                .switchIfEmpty(Mono.fromRunnable(() -> log.warn(PIPE, "No games were found in the dataset!")))
                 .map(game ->
                         new GameRankedDto(game.appId(), game, reputationCalculator.apply(game))
                 );
@@ -50,7 +52,10 @@ public class SteamTopReputationAnalyticsService implements CommandLineRunner {
         pipeline = aggregateWebsite(pipeline);
 
         pipeline
-                .doOnTerminate(() -> log.info(PIPE, "✅ Pipelined completed successfully."))
+                .doOnTerminate(() -> {
+                    long endTime = System.currentTimeMillis();
+                    log.info(PIPE, "✅ Pipeline completed successfully: {} ms", (endTime - startTime));
+                })
                 .onErrorResume(e -> {
                     log.error(PIPE, "❌ Pipeline failed: {}", e.getMessage());
                     return Mono.empty();

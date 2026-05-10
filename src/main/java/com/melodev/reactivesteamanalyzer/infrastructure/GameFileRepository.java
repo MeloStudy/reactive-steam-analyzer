@@ -65,7 +65,7 @@ public class GameFileRepository implements GameRepository {
                 .index()
                 .doOnNext(gameCsvIndexed -> {
                     long index = gameCsvIndexed.getT1();
-                    if (index % 10 == 0 && index > 0) {
+                    if (index % 5000 == 0 && index > 0) {
                         log.info(REPO, "Already read {} games from csv...", index);
                     }
                 })
